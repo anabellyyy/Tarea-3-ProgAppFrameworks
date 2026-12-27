@@ -15,14 +15,21 @@ public record RegisterRequest(
         @Email(message = "El email debe ser válido")
         String email,
 
-        // Contraseña del usuario
+        // Contraseña del usuario con minimo de 6 caracteres
         @NotBlank(message = "La contraseña es obligatoria")
         @Size(min = 6, message = "La contraseña debe tener al menos 6 caracteres")
         String password,
 
-        // Repetición de la contraseña
+        // Repetición de la contraseña password 2 la misma que la 1, con 6 caracteres
         @NotBlank(message = "Debes repetir la contraseña")
         String password2
 
 ) {
+    public String nombre() {
+        return null;
+    }
+
+    public @NotBlank(message = "Los apellidos son obligatorios") String apellidos() {
+        return null;
+    }
 }

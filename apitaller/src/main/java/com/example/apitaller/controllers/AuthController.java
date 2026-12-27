@@ -1,27 +1,28 @@
-
 package com.example.apitaller.controllers;
 
-import com.example.apitaller.entities.Usuario;
 import com.example.apitaller.dto.LoginRequest;
 import com.example.apitaller.dto.RegisterRequest;
+import com.example.apitaller.entities.Rol;
+import com.example.apitaller.entities.Usuario;
 import com.example.apitaller.repositories.UsuarioRepository;
 import com.example.apitaller.services.JwtService;
-
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -34,68 +35,73 @@ public class AuthController {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
 
-    // LOGIN
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest loginRequest) {
-
         try {
-            Authentication authentication =
-                    authenticationManager.authenticate(
-                            new UsernamePasswordAuthenticationToken(
-                                    loginRequest.email(),
-                                    loginRequest.password()
-                            )
-                    );
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            loginRequest.email().trim().toLowerCase(),
+                            loginRequest.password()
+                    )
+            );
 
-            String token = jwtService.generateToken(authentication);
+            String email = authentication.getName();
+            Usuario usuario = usuarioRepository.findByEmail(email)
+                    .orElseThrow(() -> new IllegalStateException("Usuario no encontrado tras autenticar"));
 
-            return ResponseEntity.ok(Map.of("token", token));
+            List<String> roles = authentication.getAuthorities().stream()
+                    .map(GrantedAuthority::getAuthority)
+                    .toList();
 
-        } catch (AuthenticationException e) {
+            String token = jwtService.generateToken(usuario.getEmail());
 
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("token", token);
+            body.put("type", "Bearer");
+            body.put("email", usuario.getEmail());
+            body.put("roles", roles);
+
+            return ResponseEntity.ok(body);
+        } catch (AuthenticationException ex) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Credenciales incorrectas"));
+                    .body(Map.of("error", "Credenciales no válidas"));
         }
     }
 
-    // REGISTRO
     @PostMapping("/register")
-    public ResponseEntity<?> register(
-            @Valid @RequestBody RegisterRequest registerRequest) {
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
+        String emailNormalizado = request.email().trim().toLowerCase();
 
-        // Comprobar si el email ya existe
-        if (usuarioRepository.existsByEmail(registerRequest.email())) {
-
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "El email ya está registrado"));
+        if (!request.password().equals(request.password2())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Las contraseñas no coinciden"));
         }
 
-        // Comprobar que las contraseñas coinciden
-        if (!registerRequest.password().equals(registerRequest.password2())) {
-
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "Las dos contraseñas no coinciden"));
+        if (usuarioRepository.existsByEmail(emailNormalizado)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Ya existe un usuario registrado con ese email"));
         }
 
-        // Crear usuario
         Usuario usuario = new Usuario();
+        usuario.setNombre(request.nombre().trim());
+        usuario.setApellidos(request.apellidos().trim());
+        usuario.setEmail(emailNormalizado);
+        usuario.setPassword(passwordEncoder.encode(request.password()));
+        usuario.setRol(Rol.ROLE_USER.name());
 
-        usuario.setEmail(registerRequest.email());
+        Usuario guardado = usuarioRepository.save(usuario);
 
-        // Cifrar la contraseña
-        usuario.setPassword(
-                passwordEncoder.encode(registerRequest.password())
-        );
+        List<String> roles = List.of(Rol.ROLE_USER.name());
+        String token = jwtService.generateToken(guardado.getEmail());
 
-        // Asignar rol por defecto
-        usuario.setRoles("ROLE_USER");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", guardado.getId());
+        body.put("nombre", guardado.getNombre());
+        body.put("apellidos", guardado.getApellidos());
+        body.put("email", guardado.getEmail());
+        body.put("roles", roles);
+        body.put("token", token);
 
-        usuario.setEnabled(true);
-
-        // Guardar usuario en la base de datos
-        usuarioRepository.save(usuario);
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(Map.of("message", "Usuario registrado correctamente"));
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 }

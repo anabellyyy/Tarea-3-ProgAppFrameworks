@@ -1,34 +1,41 @@
 package com.example.apitaller.entities;
 
-
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@Entity
+@Table(name = "taller")
 @Getter
 @Setter
-@AllArgsConstructor
 @NoArgsConstructor
-
-@Entity
+@AllArgsConstructor
+@ToString(exclude = "vehiculos")
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Taller {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @EqualsAndHashCode.Include
+    private Long id;
 
-private Long id;
-private String nombre;
-private String localidad;
+    private String nombre;
+    private String localidad;
 
+    @OneToMany(mappedBy = "taller")
+    @JsonIgnore
+    private List<Vehiculo> vehiculos = new ArrayList<>();
 
-@OneToMany(mappedBy = "taller",cascade = CascadeType.ALL,  orphanRemoval = true)
+    public void addVehiculo(Vehiculo vehiculo) {
+        vehiculos.add(vehiculo);
+        vehiculo.setTaller(this);
+    }
 
-private List<Vehiculo> vehiculos = new ArrayList<>();
-
-
-
+    public void removeVehiculo(Vehiculo vehiculo) {
+        vehiculos.remove(vehiculo);
+        vehiculo.setTaller(null);
+    }
 }
